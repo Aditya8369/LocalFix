@@ -1,0 +1,48 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #1d4ed8;
+    outline-offset: 2px;
+  }
+}
+
+/* Fix Leaflet container z-index inside Tailwind layouts */
+.leaflet-container {
+  z-index: 1;
+  font-family: inherit;
+}
+
+/* Clean official complaint printout */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  #printable-complaint-dossier,
+  #printable-complaint-dossier * {
+    visibility: visible !important;
+  }
+
+  #printable-complaint-dossier {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    padding: 24px;
+    background: #ffffff;
+    color: #0f172a;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}
