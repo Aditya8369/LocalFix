@@ -27,6 +27,24 @@ function mapIssueRow(row) {
         resolvedAt: row.resolved_at,
     };
 }
+function toComplaintInput(detail) {
+    return {
+        id: detail.id,
+        complaintRef: detail.complaintRef,
+        title: detail.title,
+        description: detail.description,
+        category: detail.category,
+        status: detail.status,
+        priority: detail.priority,
+        latitude: detail.latitude,
+        longitude: detail.longitude,
+        address: detail.address,
+        ward: detail.ward,
+        upvoteCount: detail.upvoteCount,
+        reporterName: detail.reporterName,
+        createdAt: detail.createdAt,
+    };
+}
 export class IssueService {
     db;
     complaintService;
@@ -228,22 +246,7 @@ export class IssueService {
             throw err;
         }
         const detail = this.getIssueDetail(issueId, reporterId);
-        await this.complaintService.dispatchComplaint({
-            id: detail.id,
-            complaintRef: detail.complaintRef,
-            title: detail.title,
-            description: detail.description,
-            category: detail.category,
-            status: detail.status,
-            priority: detail.priority,
-            latitude: detail.latitude,
-            longitude: detail.longitude,
-            address: detail.address,
-            ward: detail.ward,
-            upvoteCount: detail.upvoteCount,
-            reporterName: detail.reporterName,
-            createdAt: detail.createdAt,
-        }, 'initial_submission');
+        await this.complaintService.dispatchComplaint(toComplaintInput(detail), 'initial_submission');
         return this.getIssueDetail(issueId, reporterId);
     }
     async toggleUpvote(issueId, userId) {
@@ -290,22 +293,7 @@ export class IssueService {
         }
         const detail = this.getIssueDetail(issueId, userId);
         if (escalated) {
-            await this.complaintService.dispatchComplaint({
-                id: detail.id,
-                complaintRef: detail.complaintRef,
-                title: detail.title,
-                description: detail.description,
-                category: detail.category,
-                status: detail.status,
-                priority: detail.priority,
-                latitude: detail.latitude,
-                longitude: detail.longitude,
-                address: detail.address,
-                ward: detail.ward,
-                upvoteCount: detail.upvoteCount,
-                reporterName: detail.reporterName,
-                createdAt: detail.createdAt,
-            }, 'priority_escalation');
+            await this.complaintService.dispatchComplaint(toComplaintInput(detail), 'priority_escalation');
         }
         return { issue: this.getIssueDetail(issueId, userId), escalated };
     }
@@ -339,22 +327,7 @@ export class IssueService {
     }
     async resendComplaint(issueId, viewerUserId) {
         const detail = this.getIssueDetail(issueId, viewerUserId);
-        await this.complaintService.dispatchComplaint({
-            id: detail.id,
-            complaintRef: detail.complaintRef,
-            title: detail.title,
-            description: detail.description,
-            category: detail.category,
-            status: detail.status,
-            priority: detail.priority,
-            latitude: detail.latitude,
-            longitude: detail.longitude,
-            address: detail.address,
-            ward: detail.ward,
-            upvoteCount: detail.upvoteCount,
-            reporterName: detail.reporterName,
-            createdAt: detail.createdAt,
-        }, 'manual_resend');
+        await this.complaintService.dispatchComplaint(toComplaintInput(detail), 'manual_resend');
         return this.getIssueDetail(issueId, viewerUserId);
     }
 }

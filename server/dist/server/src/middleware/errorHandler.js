@@ -27,8 +27,8 @@ export function errorHandler(err, _req, res, _next) {
         res.status(400).json({
             error: {
                 code: 'VALIDATION_ERROR',
-                message: err.errors[0]?.message ?? 'Invalid request input',
-                details: err.errors.map((e) => ({
+                message: err.issues[0]?.message ?? 'Invalid request input',
+                details: err.issues.map((e) => ({
                     path: e.path.join('.'),
                     message: e.message,
                 })),

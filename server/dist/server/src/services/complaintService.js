@@ -1,21 +1,76 @@
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import { CATEGORY_META, STATUS_META, } from '../../../shared/types.js';
-function isSafeWebhookUrl(rawUrl) {
+/**
+ * Checks whether an IPv4 or IPv6 address belongs to a public routable range (SSRF defense).
+ */
+export function isPublicIpAddress(ip) {
+    const normalized = ip.toLowerCase();
+    if (normalized.startsWith('::ffff:')) {
+        return isPublicIpAddress(normalized.slice(7));
+    }
+    const version = net.isIP(normalized);
+    if (version === 4) {
+        const parts = normalized.split('.').map(Number);
+        if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {
+            return false;
+        }
+        const [a, b] = parts;
+        if (a === 0 || a === 10 || a === 127)
+            return false;
+        if (a === 169 && b === 254)
+            return false; // Link-local / cloud metadata
+        if (a === 172 && b >= 16 && b <= 31)
+            return false; // RFC1918
+        if (a === 192 && b === 168)
+            return false; // RFC1918
+        if (a === 100 && b >= 64 && b <= 127)
+            return false; // CGNAT
+        if (a >= 224)
+            return false; // Multicast / reserved
+        return true;
+    }
+    if (version === 6) {
+        if (normalized === '::' || normalized === '::1')
+            return false;
+        if (normalized.startsWith('fe80:') || normalized.startsWith('fc') || normalized.startsWith('fd')) {
+            return false; // Link-local / ULA
+        }
+        return true;
+    }
+    return false;
+}
+export function isSafeWebhookUrl(rawUrl) {
     try {
         const parsed = new URL(rawUrl);
         if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
             return false;
         const host = parsed.hostname.toLowerCase();
-        // Block cloud metadata & loopback SSRF targets
-        if (host === '169.254.169.254' ||
-            host === 'metadata.google.internal' ||
-            host.startsWith('127.') ||
-            host === 'localhost' ||
-            host === '::1' ||
-            host.startsWith('10.') ||
-            host.startsWith('192.168.')) {
+        if (host === 'localhost' ||
+            host.endsWith('.local') ||
+            host.endsWith('.internal') ||
+            host === 'metadata.google.internal') {
             return false;
         }
+        if (net.isIP(host) !== 0) {
+            return isPublicIpAddress(host);
+        }
         return true;
+    }
+    catch {
+        return false;
+    }
+}
+async function verifySafeWebhookTarget(rawUrl) {
+    if (!isSafeWebhookUrl(rawUrl))
+        return false;
+    try {
+        const parsed = new URL(rawUrl);
+        if (net.isIP(parsed.hostname) !== 0) {
+            return isPublicIpAddress(parsed.hostname);
+        }
+        const resolved = await dns.lookup(parsed.hostname, { all: true });
+        return resolved.length > 0 && resolved.every((entry) => isPublicIpAddress(entry.address));
     }
     catch {
         return false;
@@ -108,7 +163,7 @@ export class ComplaintService {
         let channel = 'municipal_portal_sim';
         let deliveryStatus = 'simulated';
         let summary = `${triggerType === 'priority_escalation' ? 'Escalated to ' + issue.priority.toUpperCase() + ': ' : ''}Dispatched ${dossier.complaintRef} to ${meta.department} (${meta.email}) [${issue.upvoteCount} upvotes]`;
-        if (this.config.municipalWebhookUrl && isSafeWebhookUrl(this.config.municipalWebhookUrl)) {
+        if (this.config.municipalWebhookUrl && (await verifySafeWebhookTarget(this.config.municipalWebhookUrl))) {
             channel = 'webhook';
             try {
                 const controller = new AbortController();
@@ -116,6 +171,7 @@ export class ComplaintService {
                 const response = await fetch(this.config.municipalWebhookUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
+                    redirect: 'error',
                     body: JSON.stringify({
                         complaintRef: dossier.complaintRef,
                         subject: dossier.subject,
